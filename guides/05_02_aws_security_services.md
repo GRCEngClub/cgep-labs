@@ -212,7 +212,11 @@ Subscribe to two standards: NIST 800-53 Rev 5 and AWS Foundational Security Best
 
 ```hcl
 # terraform/baselines/aws/security_hub.tf
-resource "aws_securityhub_account" "this" {}
+resource "aws_securityhub_account" "this" {
+  # Subscribe only to the two standards below. The provider default (true)
+  # also auto-enables FSBP and CIS, and changing it later replaces the hub.
+  enable_default_standards = false
+}
 
 resource "aws_securityhub_standards_subscription" "nist_800_53" {
   standards_arn = "arn:aws:securityhub:${var.aws_region}::standards/nist-800-53/v/5.0.0"
@@ -225,12 +229,33 @@ resource "aws_securityhub_standards_subscription" "fsbp" {
 }
 ```
 
+**Why `enable_default_standards = false`.** Left out, it defaults to `true`, which makes Security Hub auto-subscribe its default standards (including FSBP) on top of the two you declare. Changing the argument later forces Terraform to replace the hub, which turns Security Hub off for the whole account during the apply. Set it to `false` once, up front.
+
 If Security Hub is already enabled in the account, `apply` will fail with `ResourceConflictException`. Import the existing one instead of fighting it:
 
 ```bash
 ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text --profile default)
 terraform import aws_securityhub_account.this "$ACCOUNT_ID"
 ```
+
+An account with Security Hub already on usually has standards subscribed too, and those hit the same `ResourceConflictException`. List what's subscribed:
+
+```bash
+aws securityhub get-enabled-standards --profile default \
+  --query 'StandardsSubscriptions[].StandardsSubscriptionArn' --output json
+```
+
+Import each one that matches a resource above. The import ID is the **subscription** ARN from that output (`...:<ACCOUNT_ID>:subscription/...`), not the `standards_arn` value in the HCL (`...::standards/...`). They look nearly identical:
+
+```bash
+REGION=us-east-1   # your var.aws_region
+terraform import aws_securityhub_standards_subscription.nist_800_53 \
+  "arn:aws:securityhub:${REGION}:${ACCOUNT_ID}:subscription/nist-800-53/v/5.0.0"
+terraform import aws_securityhub_standards_subscription.fsbp \
+  "arn:aws:securityhub:${REGION}:${ACCOUNT_ID}:subscription/aws-foundational-security-best-practices/v/1.0.0"
+```
+
+Then run `terraform plan`. If it still wants to replace `aws_securityhub_account.this`, stop: don't apply a replacement on a shared or org-managed account. Ask whoever owns it.
 
 ### Step 3: AWS Config (optional, often blocked)
 
@@ -348,7 +373,7 @@ The CloudTrail bucket holds the trail's own log objects; `force_destroy = true` 
 ## Troubleshooting
 
 - **`InsufficientS3BucketPolicyException` on CloudTrail.** The bucket policy is missing the `aws:SourceArn` condition. Both statements above include it; keep them if you adapt the policy.
-- **`ResourceConflictException: Account is already subscribed to Security Hub`.** Something enabled it first. Import with your account ID from `aws sts get-caller-identity` and re-apply.
+- **`ResourceConflictException: Account is already subscribed to Security Hub`.** Something enabled it first. Import the hub with your account ID, and import any standards that are already subscribed using their subscription ARNs (Step 2), then re-apply.
 - **`explicit deny in a service control policy` for Config.** Your account is org-managed and Config is centralized. Leave Config out; the Security Hub "Config should be enabled" finding is your evidence of the gap.
 - **No findings after 30 minutes.** The first wave is batched. Confirm the subscriptions applied with `aws securityhub get-enabled-standards`.
 - **Config recorder name conflict.** Only one recorder per region. Delete the existing one before re-applying.
