@@ -111,7 +111,10 @@ resource "aws_cloudtrail" "mgmt" {
 
 # ----- Security Hub (RA-5 / SI-4) -------------------------------------------
 
-resource "aws_securityhub_account" "this" {}
+resource "aws_securityhub_account" "this" {
+  # Only the two standards below; the default (true) also auto-enables FSBP + CIS.
+  enable_default_standards = false
+}
 
 resource "aws_securityhub_standards_subscription" "nist_800_53" {
   standards_arn = "arn:aws:securityhub:${var.aws_region}::standards/nist-800-53/v/5.0.0"
