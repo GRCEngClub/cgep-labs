@@ -566,6 +566,7 @@ There's nothing to tear down. The fixture is plan-only; you never applied it, so
 
 ## Troubleshooting
 
+- **`Invalid single-argument block definition`** on `terraform plan` in Step 1: a block with two arguments got squashed onto one line, usually while pasting (e.g. `allow { protocol = "tcp", ports = ["22"] }`). Put each argument on its own line inside the block and drop the comma, then run `terraform fmt` and regenerate `plan.json`. One-line blocks are fine only with a single argument, like the `encryption { ... }` blocks.
 - **`rego_parse_error: yaml: mapping values are not allowed`** in a METADATA block: the YAML parser chokes on unquoted colons inside a value. Wrap the `description:` and `remediation:` values in double quotes.
 - **A bucket you expected to flag passes.** Module-wrapped resources live under `child_modules[]`, not `root_module.resources`. The rules here recurse into both; if you write your own, do the same or you'll miss every module resource.
 - **A CMEK bucket fails SC-28.** At plan time the key ID is "known after apply" and missing from the JSON. Don't require a populated key string; require the block to exist. The `has_cmek` predicate already does this.
