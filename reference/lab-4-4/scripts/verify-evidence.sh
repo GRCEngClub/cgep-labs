@@ -1,22 +1,10 @@
 #!/usr/bin/env bash
-# scripts/verify-evidence.sh
-# Auditor-friendly verification of an evidence bundle in the Object Lock vault.
-#
-# Usage:
-#   verify-evidence.sh <run_id> [--vault <bucket>] [--profile <aws-profile>]
-#
-# Returns 0 on "CHAIN INTACT", non-zero with a specific failure if any of
-# integrity, authenticity, or preservation checks fail.
-
+# scripts/verify-evidence.sh <run_id>
 set -euo pipefail
-
-RUN_ID="${1:-}"
-[[ -z "$RUN_ID" ]] && { echo "Usage: $0 <run_id> [--vault <bucket>] [--profile <p>]" >&2; exit 2; }
+RUN_ID="${1:?usage: verify-evidence.sh <run_id> [--vault <bucket>] [--profile <p>]}"
 shift || true
-
 VAULT="${EVIDENCE_VAULT:-}"
 PROFILE_ARG=""
-
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --vault)   VAULT="$2"; shift 2 ;;
@@ -24,49 +12,37 @@ while [[ $# -gt 0 ]]; do
     *) echo "Unknown arg: $1" >&2; exit 2 ;;
   esac
 done
+[[ -z "$VAULT" ]] && { echo "Set --vault or EVIDENCE_VAULT"; exit 2; }
 
-[[ -z "$VAULT" ]] && { echo "Set --vault <bucket> or EVIDENCE_VAULT env var" >&2; exit 2; }
+if command -v sha256sum >/dev/null 2>&1; then SHASUM="sha256sum"
+elif command -v shasum >/dev/null 2>&1; then SHASUM="shasum -a 256"
+else echo "Need sha256sum or shasum" >&2; exit 2; fi
 
-WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
-cd "$WORK"
-
+WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT; cd "$WORK"
 PREFIX="runs/${RUN_ID}"
 
-echo "=== Fetching bundle from s3://${VAULT}/${PREFIX}/ ==="
-aws $PROFILE_ARG s3 cp "s3://${VAULT}/${PREFIX}/" . --recursive --exclude "*" --include "evidence-*.tar.gz*" --include "receipt.json"
+aws $PROFILE_ARG s3 cp "s3://${VAULT}/${PREFIX}/" . --recursive \
+  --exclude "*" --include "evidence-*.tar.gz*" --include "receipt.json"
 
-BUNDLE=$(ls evidence-*.tar.gz 2>/dev/null | head -1)
-[[ -z "$BUNDLE" ]] && { echo "FAIL: bundle not found in vault" >&2; exit 1; }
+BUNDLE=$(ls evidence-*.tar.gz | head -1)
 
-echo "=== 1. Integrity (SHA-256) ==="
+# 1. Integrity
 EXPECTED=$(cat "${BUNDLE}.sha256")
-ACTUAL=$(shasum -a 256 "${BUNDLE}" | awk '{print $1}')
-if [[ "$EXPECTED" != "$ACTUAL" ]]; then
-  echo "FAIL: SHA-256 mismatch. expected=$EXPECTED actual=$ACTUAL" >&2; exit 1
-fi
-echo "  OK ($EXPECTED)"
+ACTUAL=$($SHASUM "${BUNDLE}" | awk '{print $1}')
+[[ "$EXPECTED" == "$ACTUAL" ]] || { echo "FAIL: SHA mismatch"; exit 1; }
 
-echo "=== 2. Authenticity + timestamp (Cosign + Sigstore Rekor) ==="
+# 2. Authenticity + timestamp
 cosign verify-blob \
   --bundle "${BUNDLE}.sig.bundle" \
   --certificate-identity-regexp '.*' \
   --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
-  "${BUNDLE}" >/dev/null
-echo "  OK (Cosign verified, Rekor entry exists)"
+  "${BUNDLE}"
 
-echo "=== 3. Preservation (Object Lock retention) ==="
+# 3. Preservation
 RETAIN_UNTIL=$(aws $PROFILE_ARG s3api get-object-retention \
   --bucket "${VAULT}" --key "${PREFIX}/${BUNDLE}" \
-  --query 'Retention.RetainUntilDate' --output text 2>/dev/null || echo "")
-if [[ -z "$RETAIN_UNTIL" ]]; then
-  echo "FAIL: no retention on the object"; exit 1
-fi
+  --query 'Retention.RetainUntilDate' --output text)
 NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-if [[ "$RETAIN_UNTIL" < "$NOW" ]]; then
-  echo "FAIL: retention has expired ($RETAIN_UNTIL < $NOW)"; exit 1
-fi
-echo "  OK (retain until $RETAIN_UNTIL)"
+[[ "$RETAIN_UNTIL" > "$NOW" ]] || { echo "FAIL: retention expired"; exit 1; }
 
-echo
 echo "CHAIN INTACT for run ${RUN_ID}"

@@ -1,11 +1,7 @@
-# .github/workflows/grc-gate.yml (Lab 4.4 update)
-#
-# Adds keyless Cosign signing and upload to the Object Lock vault.
-# Differences from Lab 4.3:
-#   - Install cosign
-#   - After upload-artifact, build a tar.gz, hash it, sign keyless, upload to S3
-#   - Write a receipt.json with the run ID, vault key, and S3 VersionId.
-
+# .github/workflows/grc-gate.yml (after Lab 4.4)
+# Lab 4.3's workflow plus the Lab 4.4 edits: Cosign install, bundle + sign +
+# upload to the vault, a wider evidence artifact, and a final Enforce gate step.
+# Maintained by hand: the 4.4 guide shows these as edits, not one full file.
 name: grc-gate
 
 on:
@@ -14,13 +10,13 @@ on:
   workflow_dispatch:
 
 permissions:
-  id-token: write
+  id-token: write       # required for AWS OIDC + Cosign keyless (Lab 4.4)
   contents: read
-  pull-requests: write
+  pull-requests: write  # required to comment on the PR
 
 env:
   AWS_REGION: us-east-1
-  TF_WORKING_DIR: terraform
+  TF_WORKING_DIR: terraform/primitives/compliant-s3
 
 jobs:
   grc-gate:
@@ -60,44 +56,51 @@ jobs:
         run: |
           terraform init -input=false
           terraform validate
-          terraform plan -out=tfplan -no-color | tee plan.txt
+          # Same vars as Lab 2.3 / 3.4. -input=false means missing vars fail the job
+          # instead of hanging on an interactive prompt the runner can't answer.
+          terraform plan -out=tfplan -input=false -no-color \
+            -var="project_name=cgep-lab" -var="environment=dev" | tee plan.txt
           terraform show -json tfplan > plan.json
 
       - name: Conftest policy gate
         id: conftest
-        working-directory: ${{ env.TF_WORKING_DIR }}
         run: |
-          mkdir -p ../evidence
+          mkdir -p evidence/lab-4-3
+          EXIT=0
           {
             echo "["
             FIRST=1
-            for ns in compliance.sc28_aws compliance.ac3_aws compliance.cm6_aws compliance.cm6 ; do
+            # AWS namespaces only (same set as scripts/policy-gate.sh from Lab 3.4).
+            for ns in compliance.sc28_aws compliance.ac3_aws compliance.cm6_aws ; do
               [[ $FIRST -eq 1 ]] && FIRST=0 || printf ","
-              conftest test --policy ../policies --namespace "$ns" --output=json plan.json || true
+              set +e
+              OUT=$(conftest test --policy policies --namespace "$ns" --output=json "$TF_WORKING_DIR/plan.json")
+              STATUS=$?
+              set -e
+              [[ $STATUS -eq 0 ]] || EXIT=1
+              printf '%s' "$OUT"
             done
+            echo
             echo "]"
-          } > ../evidence/conftest-results.json
-          python3 -c '
-          import json, sys
-          d = json.load(open("../evidence/conftest-results.json"))
-          fails = sum(len(r.get("failures") or []) for results in d for r in results)
-          print(f"conftest failures: {fails}")
-          ' # do not exit on failure here; we want to sign and store the failed evidence too
+          } > evidence/lab-4-3/conftest-results.json
+          if [[ $EXIT -eq 0 ]]; then echo "conftest: PASS"; else echo "conftest: FAIL"; exit 1; fi
 
       - name: tfsec scan
         id: tfsec
         if: always()
-        working-directory: ${{ env.TF_WORKING_DIR }}
         run: |
-          tfsec . --format sarif --out ../evidence/tfsec.sarif || true
+          # Write SARIF for the artifact, then re-run with a severity floor so
+          # tfsec's own exit code is the gate (no JSON parsing required).
+          # tfsec loads $TF_WORKING_DIR/.tfsec/config.yml on its own (Step 4).
+          # That file excludes aws-s3-encryption-customer-key: SSE-S3 accepted until the KMS lab.
+          tfsec "$TF_WORKING_DIR" --format sarif --out evidence/lab-4-3/tfsec.sarif || true
+          tfsec "$TF_WORKING_DIR" --minimum-severity HIGH
 
       - name: Copy plan into evidence
         if: always()
         run: |
-          cp ${{ env.TF_WORKING_DIR }}/plan.json evidence/plan.json
-          cp ${{ env.TF_WORKING_DIR }}/plan.txt  evidence/plan.txt
-
-      # ----- Lab 4.4 begins here -------------------------------------------
+          cp "$TF_WORKING_DIR"/plan.json evidence/lab-4-3/plan.json
+          cp "$TF_WORKING_DIR"/plan.txt  evidence/lab-4-3/plan.txt
 
       - name: Bundle + sign + upload to vault
         id: sign
@@ -108,20 +111,21 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          BUNDLE="evidence-${RUN_ID}-${SHA}.tar.gz"
-          ( cd evidence && tar czf "../${BUNDLE}" . )
-          shasum -a 256 "${BUNDLE}" | awk '{print $1}' > "${BUNDLE}.sha256"
+          if command -v sha256sum >/dev/null 2>&1; then SHASUM="sha256sum"
+          elif command -v shasum >/dev/null 2>&1; then SHASUM="shasum -a 256"
+          else echo "Need sha256sum or shasum" >&2; exit 2; fi
 
-          # Keyless sign. The --bundle output packages cert + sig + Rekor entry.
+          BUNDLE="evidence-${RUN_ID}-${SHA}.tar.gz"
+          ( cd evidence/lab-4-3 && tar czf "../../${BUNDLE}" . )
+          $SHASUM "${BUNDLE}" | awk '{print $1}' > "${BUNDLE}.sha256"
+
           cosign sign-blob --yes --bundle "${BUNDLE}.sig.bundle" "${BUNDLE}"
 
-          # Upload everything to the vault under a per-run prefix.
           KEY_PREFIX="runs/${RUN_ID}"
           aws s3 cp "${BUNDLE}"            "s3://${VAULT}/${KEY_PREFIX}/${BUNDLE}"
           aws s3 cp "${BUNDLE}.sha256"     "s3://${VAULT}/${KEY_PREFIX}/${BUNDLE}.sha256"
           aws s3 cp "${BUNDLE}.sig.bundle" "s3://${VAULT}/${KEY_PREFIX}/${BUNDLE}.sig.bundle"
 
-          # Receipt: run id, key, version id, sha
           VERSION_ID=$(aws s3api head-object --bucket "${VAULT}" --key "${KEY_PREFIX}/${BUNDLE}" --query VersionId --output text)
           cat > receipt.json <<EOF
           {
@@ -129,12 +133,13 @@ jobs:
             "vault":"${VAULT}",
             "bundle_key":"${KEY_PREFIX}/${BUNDLE}",
             "version_id":"${VERSION_ID}",
-            "sha256":"$(cat ${BUNDLE}.sha256)",
+            "sha256":"$(cat "${BUNDLE}.sha256")",
             "commit":"${SHA}"
           }
           EOF
           aws s3 cp receipt.json "s3://${VAULT}/${KEY_PREFIX}/receipt.json"
-          echo "Receipt:" && cat receipt.json
+          mkdir -p evidence/lab-4-4
+          cp receipt.json evidence/lab-4-4/receipt.json
 
       - name: Upload evidence artifact
         if: always()
@@ -142,15 +147,13 @@ jobs:
         with:
           name: grc-evidence-${{ github.run_id }}
           path: |
-            evidence/
-            evidence-${{ github.run_id }}-*.tar.gz
-            evidence-${{ github.run_id }}-*.sig.bundle
-            evidence-${{ github.run_id }}-*.sha256
-            receipt.json
+            evidence/lab-4-3/
+            evidence/lab-4-4/
           retention-days: 90
 
       - name: Comment on PR
-        if: github.event_name == 'pull_request'
+        # always(): comment on red runs too, which are the ones reviewers need to see.
+        if: always() && github.event_name == 'pull_request'
         uses: peter-evans/create-or-update-comment@v4
         with:
           issue-number: ${{ github.event.pull_request.number }}
@@ -159,23 +162,12 @@ jobs:
 
             - Conftest: `${{ steps.conftest.outcome }}`
             - tfsec:    `${{ steps.tfsec.outcome }}`
-            - Sign + vault upload: `${{ steps.sign.outcome }}`
+            - Evidence: see workflow artifacts (`grc-evidence-${{ github.run_id }}`).
 
-            Bundle in vault: `s3://${{ vars.EVIDENCE_VAULT }}/runs/${{ github.run_id }}/`
+            - Sign + vault upload: `${{ steps.sign.outcome }}` (`s3://${{ vars.EVIDENCE_VAULT }}/runs/${{ github.run_id }}/`)
 
-            Verify locally:
-            ```bash
-            scripts/verify-evidence.sh ${{ github.run_id }}
-            ```
-
-      - name: Decide pass/fail
+      - name: Enforce gate
         if: always()
         run: |
-          # Apply the gate decision after we've signed + stored the evidence.
-          python3 -c '
-          import json, sys
-          d = json.load(open("evidence/conftest-results.json"))
-          fails = sum(len(r.get("failures") or []) for results in d for r in results)
-          print(f"final conftest failures: {fails}")
-          sys.exit(0 if fails == 0 else 1)
-          '
+          test "${{ steps.conftest.outcome }}" = "success" \
+            && test "${{ steps.tfsec.outcome }}" = "success"

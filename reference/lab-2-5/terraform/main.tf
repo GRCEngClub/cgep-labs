@@ -1,7 +1,4 @@
-# main.tf — Evidence Vault with S3 Object Lock
-# Build with mode = "GOVERNANCE" + 1-day retention for lab use so cleanup works.
-# Real production: mode = "COMPLIANCE" + 365-day retention.
-
+# terraform/primitives/evidence-vault/main.tf
 terraform {
   required_version = ">= 1.6"
   required_providers {
@@ -22,25 +19,20 @@ provider "aws" {
   }
 }
 
-resource "random_id" "suffix" {
-  byte_length = 4
-}
+resource "random_id" "suffix" { byte_length = 4 }
 
 locals {
   vault_name = "${var.project_name}-grc-evidence-vault-${random_id.suffix.hex}"
 }
 
-# Object Lock REQUIRES versioning AND must be set at bucket creation.
 resource "aws_s3_bucket" "vault" {
   bucket              = local.vault_name
-  object_lock_enabled = true
+  object_lock_enabled = true # MUST be set at bucket creation
 }
 
 resource "aws_s3_bucket_versioning" "vault" {
   bucket = aws_s3_bucket.vault.id
-  versioning_configuration {
-    status = "Enabled"
-  }
+  versioning_configuration { status = "Enabled" } # Object Lock requires versioning
 }
 
 resource "aws_s3_bucket_object_lock_configuration" "vault" {
@@ -48,7 +40,7 @@ resource "aws_s3_bucket_object_lock_configuration" "vault" {
 
   rule {
     default_retention {
-      mode = var.lock_mode
+      mode = var.lock_mode # GOVERNANCE for labs, COMPLIANCE for production
       days = var.retention_days
     }
   }
@@ -59,9 +51,7 @@ resource "aws_s3_bucket_object_lock_configuration" "vault" {
 resource "aws_s3_bucket_server_side_encryption_configuration" "vault" {
   bucket = aws_s3_bucket.vault.id
   rule {
-    apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
-    }
+    apply_server_side_encryption_by_default { sse_algorithm = "AES256" }
   }
 }
 
@@ -73,27 +63,24 @@ resource "aws_s3_bucket_public_access_block" "vault" {
   restrict_public_buckets = true
 }
 
-# Bucket policy: deny DeleteBucket from anyone.
+# Refuse bucket deletion from anyone except the account root.
 data "aws_caller_identity" "current" {}
 
 resource "aws_s3_bucket_policy" "vault" {
   bucket = aws_s3_bucket.vault.id
-
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
-      {
-        Sid       = "DenyBucketDeletion"
-        Effect    = "Deny"
-        Principal = "*"
-        Action    = "s3:DeleteBucket"
-        Resource  = aws_s3_bucket.vault.arn
-        Condition = {
-          StringNotEquals = {
-            "aws:PrincipalArn" = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"
-          }
+    Statement = [{
+      Sid       = "DenyBucketDeletion"
+      Effect    = "Deny"
+      Principal = "*"
+      Action    = "s3:DeleteBucket"
+      Resource  = aws_s3_bucket.vault.arn
+      Condition = {
+        StringNotEquals = {
+          "aws:PrincipalArn" = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"
         }
       }
-    ]
+    }]
   })
 }

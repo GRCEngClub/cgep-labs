@@ -1,13 +1,4 @@
 # .github/workflows/grc-gate.yml
-#
-# CGE-P GRC evidence pipeline. Runs on every PR to main:
-#   1. Plan the Terraform.
-#   2. Run the OPA / Conftest policy gate.
-#   3. Run a security scanner (tfsec).
-#   4. Upload plan + policy results + scan results as a named artifact.
-#
-# Apply, sign, and vault upload come in Lab 4.4.
-
 name: grc-gate
 
 on:
@@ -16,20 +7,19 @@ on:
   workflow_dispatch:
 
 permissions:
-  id-token: write       # required for AWS OIDC + Cosign keyless
+  id-token: write       # required for AWS OIDC + Cosign keyless (Lab 4.4)
   contents: read
   pull-requests: write  # required to comment on the PR
 
 env:
   AWS_REGION: us-east-1
-  TF_WORKING_DIR: terraform
+  TF_WORKING_DIR: terraform/primitives/compliant-s3
 
 jobs:
   grc-gate:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
@@ -53,80 +43,68 @@ jobs:
           curl -fsSL https://github.com/aquasecurity/tfsec/releases/download/v1.28.14/tfsec-linux-amd64 \
             -o /usr/local/bin/tfsec && chmod +x /usr/local/bin/tfsec
 
-      - name: Terraform init
-        working-directory: ${{ env.TF_WORKING_DIR }}
-        run: terraform init -input=false
-
-      - name: Terraform validate
-        working-directory: ${{ env.TF_WORKING_DIR }}
-        run: terraform validate
-
       - name: Terraform plan
         working-directory: ${{ env.TF_WORKING_DIR }}
         run: |
-          terraform plan -out=tfplan -no-color | tee plan.txt
+          terraform init -input=false
+          terraform validate
+          # Same vars as Lab 2.3 / 3.4. -input=false means missing vars fail the job
+          # instead of hanging on an interactive prompt the runner can't answer.
+          terraform plan -out=tfplan -input=false -no-color \
+            -var="project_name=cgep-lab" -var="environment=dev" | tee plan.txt
           terraform show -json tfplan > plan.json
 
       - name: Conftest policy gate
         id: conftest
-        working-directory: ${{ env.TF_WORKING_DIR }}
         run: |
-          mkdir -p ../evidence
-          # Run all four namespaces; keep going on failure to capture full output.
+          mkdir -p evidence/lab-4-3
+          EXIT=0
           {
             echo "["
             FIRST=1
-            for ns in compliance.sc28_aws compliance.ac3_aws compliance.cm6_aws compliance.cm6 ; do
+            # AWS namespaces only (same set as scripts/policy-gate.sh from Lab 3.4).
+            for ns in compliance.sc28_aws compliance.ac3_aws compliance.cm6_aws ; do
               [[ $FIRST -eq 1 ]] && FIRST=0 || printf ","
-              conftest test --policy ../policies --namespace "$ns" --output=json plan.json || true
+              set +e
+              OUT=$(conftest test --policy policies --namespace "$ns" --output=json "$TF_WORKING_DIR/plan.json")
+              STATUS=$?
+              set -e
+              [[ $STATUS -eq 0 ]] || EXIT=1
+              printf '%s' "$OUT"
             done
+            echo
             echo "]"
-          } > ../evidence/conftest-results.json
-          # Decide pass/fail.
-          python3 -c '
-          import json, sys
-          d = json.load(open("../evidence/conftest-results.json"))
-          fails = sum(len(r.get("failures") or []) for results in d for r in results)
-          print(f"conftest failures: {fails}")
-          sys.exit(0 if fails == 0 else 1)
-          '
+          } > evidence/lab-4-3/conftest-results.json
+          if [[ $EXIT -eq 0 ]]; then echo "conftest: PASS"; else echo "conftest: FAIL"; exit 1; fi
 
       - name: tfsec scan
         id: tfsec
         if: always()
-        working-directory: ${{ env.TF_WORKING_DIR }}
         run: |
-          tfsec . --format sarif --out ../evidence/tfsec.sarif || true
-          # Only fail the job on HIGH or CRITICAL findings.
-          python3 -c '
-          import json, sys
-          d = json.load(open("../evidence/tfsec.sarif"))
-          high = 0
-          for run in d.get("runs", []):
-              for r in run.get("results", []):
-                  level = (r.get("level") or "").lower()
-                  if level in ("error", "critical", "high"):
-                      high += 1
-          print(f"tfsec high+critical: {high}")
-          sys.exit(0 if high == 0 else 1)
-          '
+          # Write SARIF for the artifact, then re-run with a severity floor so
+          # tfsec's own exit code is the gate (no JSON parsing required).
+          # tfsec loads $TF_WORKING_DIR/.tfsec/config.yml on its own (Step 4).
+          # That file excludes aws-s3-encryption-customer-key: SSE-S3 accepted until the KMS lab.
+          tfsec "$TF_WORKING_DIR" --format sarif --out evidence/lab-4-3/tfsec.sarif || true
+          tfsec "$TF_WORKING_DIR" --minimum-severity HIGH
 
       - name: Copy plan into evidence
         if: always()
         run: |
-          cp ${{ env.TF_WORKING_DIR }}/plan.json evidence/plan.json
-          cp ${{ env.TF_WORKING_DIR }}/plan.txt  evidence/plan.txt
+          cp "$TF_WORKING_DIR"/plan.json evidence/lab-4-3/plan.json
+          cp "$TF_WORKING_DIR"/plan.txt  evidence/lab-4-3/plan.txt
 
       - name: Upload evidence artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: grc-evidence-${{ github.run_id }}
-          path: evidence/
+          path: evidence/lab-4-3/
           retention-days: 90
 
       - name: Comment on PR
-        if: github.event_name == 'pull_request'
+        # always(): comment on red runs too, which are the ones reviewers need to see.
+        if: always() && github.event_name == 'pull_request'
         uses: peter-evans/create-or-update-comment@v4
         with:
           issue-number: ${{ github.event.pull_request.number }}

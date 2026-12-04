@@ -157,7 +157,7 @@ resource "google_storage_bucket" "bad_no_cmek" {
   uniform_bucket_level_access = true
   public_access_prevention    = "enforced"
   labels = {
-    project = "lab33", environment = "dev"
+    project    = "lab33", environment = "dev"
     managed_by = "terraform", compliance_scope = "cge-p-lab"
   }
 }
@@ -170,7 +170,7 @@ resource "google_storage_bucket" "bad_public" {
   public_access_prevention    = "inherited"
   encryption { default_kms_key_name = google_kms_crypto_key.key.id }
   labels = {
-    project = "lab33", environment = "dev"
+    project    = "lab33", environment = "dev"
     managed_by = "terraform", compliance_scope = "cge-p-lab"
   }
 }
@@ -324,7 +324,7 @@ Two checks in one file: buckets that aren't locked down, and firewalls that open
 #   control_id: AC-3
 #   framework: nist-800-53
 #   severity: critical
-#   remediation: "Set uniform_bucket_level_access = true, public_access_prevention = enforced. For firewalls, narrow source_ranges or remove the rule."
+#   remediation: 'Set uniform_bucket_level_access = true, public_access_prevention = "enforced". For firewalls, narrow source_ranges or remove the rule.'
 package compliance.ac3
 
 import rego.v1

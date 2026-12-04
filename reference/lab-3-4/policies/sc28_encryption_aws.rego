@@ -1,3 +1,4 @@
+# policies/sc28_encryption_aws.rego
 # METADATA
 # title: SC-28 - Encryption at Rest (AWS S3)
 # description: "Every aws_s3_bucket must have an aws_s3_bucket_server_side_encryption_configuration that references it."
@@ -10,9 +11,6 @@ package compliance.sc28_aws
 
 import rego.v1
 
-# Match by Terraform reference in `configuration`, not by literal bucket name in
-# `planned_values`. At plan time the bucket name is often "(known after apply)".
-
 deny contains msg if {
 	bucket := bucket_addresses[_]
 	not has_encryption(bucket)
@@ -22,15 +20,12 @@ deny contains msg if {
 	)
 }
 
-# Set of all aws_s3_bucket resource addresses in the configuration.
 bucket_addresses contains addr if {
 	some r in input.configuration.root_module.resources
 	r.type == "aws_s3_bucket"
 	addr := sprintf("aws_s3_bucket.%s", [r.name])
 }
 
-# Encryption config exists if some aws_s3_bucket_server_side_encryption_configuration
-# in the configuration references the bucket address (directly or via its .id).
 has_encryption(bucket_addr) if {
 	some r in input.configuration.root_module.resources
 	r.type == "aws_s3_bucket_server_side_encryption_configuration"

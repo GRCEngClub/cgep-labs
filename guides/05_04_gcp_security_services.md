@@ -10,7 +10,7 @@ If this is your first lab, set up [your tools](../getting-started/tools.md) and 
 
 You need:
 
-- A GCP project you own with billing on, and these APIs enabled: `cloudkms.googleapis.com`, `iam.googleapis.com`, `cloudresourcemanager.googleapis.com`, and `orgpolicy.googleapis.com`.
+- A GCP project you own with billing on, and these APIs enabled: `cloudkms.googleapis.com`, `iam.googleapis.com`, `cloudresourcemanager.googleapis.com`, `orgpolicy.googleapis.com`, and `iamcredentials.googleapis.com` (the WIF demo in Step 2 impersonates a service account, which needs it).
 - Roles: `roles/iam.workloadIdentityPoolAdmin` and `roles/logging.admin` (a project owner can grant these at project scope), plus `roles/orgpolicy.policyAdmin`, which has to be granted on the Organization (see below).
 - For the Org Policy part (Step 1 and the enforcement test in Step 4): a project that sits under a GCP Organization. Read "Do you have an Organization?" below before you start.
 - `gcloud` authenticated both ways: `gcloud auth login` and `gcloud auth application-default login` (Terraform reads the second).

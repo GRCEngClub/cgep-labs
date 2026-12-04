@@ -1,3 +1,4 @@
+# policies/sc28_encryption.rego
 # METADATA
 # title: SC-28 - Encryption at Rest (GCS)
 # description: "Every google_storage_bucket must encrypt at rest with a customer-managed encryption key (CMEK)."
@@ -20,7 +21,7 @@ deny contains msg if {
 	)
 }
 
-# Recurse into child modules so module-wrapped buckets are caught too.
+# The same logic for module-wrapped buckets (recurse into child_modules).
 deny contains msg if {
 	some child in input.planned_values.root_module.child_modules
 	some resource in child.resources
@@ -37,8 +38,5 @@ has_cmek(resource) if {
 	not empty_kms_key(resource.values.encryption[0])
 }
 
-# An encryption block whose default_kms_key_name is explicitly the empty string
-# is a misconfiguration. A block with the key marked "(known after apply)" is
-# omitted from plan JSON entirely, which we accept as configured.
 empty_kms_key(enc) if enc.default_kms_key_name == ""
 empty_kms_key(enc) if enc.default_kms_key_name == null

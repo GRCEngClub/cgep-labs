@@ -152,7 +152,7 @@ Then, after the `Copy plan into evidence` step, add the bundle/sign/upload step:
       "vault":"${VAULT}",
       "bundle_key":"${KEY_PREFIX}/${BUNDLE}",
       "version_id":"${VERSION_ID}",
-      "sha256":"$(cat ${BUNDLE}.sha256)",
+      "sha256":"$(cat "${BUNDLE}.sha256")",
       "commit":"${SHA}"
     }
     EOF
@@ -188,6 +188,12 @@ Also widen the existing upload-artifact step so the Lab 4.4 receipt is retained 
 ```
 
 Now a violating PR still produces a signed, stored evidence bundle, and *then* the build goes red.
+
+Last, the `Comment on PR` step from Lab 4.3 still ends with "Lab 4.4 will sign this bundle…". Replace that line in its `body:` with the signing result, so reviewers can see whether this run stored signed evidence:
+
+```yaml
+            - Sign + vault upload: `${{ steps.sign.outcome }}` (`s3://${{ vars.EVIDENCE_VAULT }}/runs/${{ github.run_id }}/`)
+```
 
 ### Step 2: Let the role write to the vault
 

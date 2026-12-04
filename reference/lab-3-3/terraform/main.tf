@@ -1,7 +1,4 @@
-# Mixed-compliance fixture for Lab 3.3.
-# Has compliant and non-compliant GCS buckets and firewall rules so the policy
-# suite has something concrete to flag.
-
+# terraform/primitives/policy-fixture/main.tf
 terraform {
   required_version = ">= 1.6"
   required_providers {
@@ -14,12 +11,9 @@ provider "google" {
   region  = "us-central1"
 }
 
-variable "gcp_project" {
-  type = string
-}
+variable "gcp_project" { type = string }
 
-# ---- Compliant resources ---------------------------------------------------
-
+# A KMS key for the compliant buckets.
 resource "google_kms_key_ring" "ring" {
   name     = "lab33-ring"
   location = "us-central1"
@@ -30,15 +24,14 @@ resource "google_kms_crypto_key" "key" {
   key_ring = google_kms_key_ring.ring.id
 }
 
+# Compliant: CMEK, uniform access, all labels.
 resource "google_storage_bucket" "good" {
   name                        = "${var.gcp_project}-lab33-good"
   location                    = "us-central1"
   uniform_bucket_level_access = true
   public_access_prevention    = "enforced"
 
-  encryption {
-    default_kms_key_name = google_kms_crypto_key.key.id
-  }
+  encryption { default_kms_key_name = google_kms_crypto_key.key.id }
 
   labels = {
     project          = "lab33"
@@ -48,53 +41,38 @@ resource "google_storage_bucket" "good" {
   }
 }
 
-# ---- Non-compliant resources (the policy suite must catch these) -----------
-
+# Non-compliant: no encryption block (trips SC-28).
 resource "google_storage_bucket" "bad_no_cmek" {
-  name                        = "${var.gcp_project}-lab33-no-cmek"
+  name                        = "${var.gcp_project}-lab33-bad-no-cmek"
   location                    = "us-central1"
   uniform_bucket_level_access = true
   public_access_prevention    = "enforced"
-
-  # No encryption block. SC-28 should fire.
-
   labels = {
-    project          = "lab33"
-    environment      = "dev"
-    managed_by       = "terraform"
-    compliance_scope = "cge-p-lab"
+    project    = "lab33", environment = "dev"
+    managed_by = "terraform", compliance_scope = "cge-p-lab"
   }
 }
 
+# Non-compliant: public access not locked down (trips AC-3).
 resource "google_storage_bucket" "bad_public" {
-  name                        = "${var.gcp_project}-lab33-public"
+  name                        = "${var.gcp_project}-lab33-bad-public"
   location                    = "us-central1"
   uniform_bucket_level_access = false
   public_access_prevention    = "inherited"
-
-  encryption {
-    default_kms_key_name = google_kms_crypto_key.key.id
-  }
-
+  encryption { default_kms_key_name = google_kms_crypto_key.key.id }
   labels = {
-    project          = "lab33"
-    environment      = "dev"
-    managed_by       = "terraform"
-    compliance_scope = "cge-p-lab"
+    project    = "lab33", environment = "dev"
+    managed_by = "terraform", compliance_scope = "cge-p-lab"
   }
 }
 
+# Non-compliant: no labels (trips CM-6).
 resource "google_storage_bucket" "bad_no_labels" {
-  name                        = "${var.gcp_project}-lab33-no-labels"
+  name                        = "${var.gcp_project}-lab33-bad-no-labels"
   location                    = "us-central1"
   uniform_bucket_level_access = true
   public_access_prevention    = "enforced"
-
-  encryption {
-    default_kms_key_name = google_kms_crypto_key.key.id
-  }
-
-  # CM-6 should fire on missing labels.
+  encryption { default_kms_key_name = google_kms_crypto_key.key.id }
 }
 
 resource "google_compute_network" "demo" {
@@ -103,15 +81,12 @@ resource "google_compute_network" "demo" {
 }
 
 resource "google_compute_firewall" "open_ssh" {
-  name    = "lab33-open-ssh"
-  network = google_compute_network.demo.name
-
+  name          = "lab33-open-ssh"
+  network       = google_compute_network.demo.name
   direction     = "INGRESS"
   source_ranges = ["0.0.0.0/0"]
-
   allow {
     protocol = "tcp"
     ports    = ["22"]
   }
-  # AC-3 should fire.
 }

@@ -1,5 +1,8 @@
 # CI for cgep-labs.
-# Runs on every PR + push to main. Three jobs in parallel:
+# Runs on every PR + push to main. Jobs run in parallel:
+#   - guide-reference-sync: reference/ is generated from the guides' code
+#     blocks; fails if anyone edited one without the other.
+#   - workflow-lint: actionlint on reference workflows, shellcheck on scripts.
 #   - opa-test: every Rego policy under reference/ has its tests run.
 #   - terraform: `terraform fmt -check` and `terraform validate -backend=false`
 #                across every reference workspace.
@@ -21,6 +24,29 @@ permissions:
   contents: read
 
 jobs:
+  guide-reference-sync:
+    name: reference/ matches the guides
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The guides are what learners paste. reference/ is generated from their
+      # code blocks (scripts/guide-reference-map.txt), so every other job here
+      # is really testing guide code. Fix: edit the guide, then run
+      # `python3 scripts/sync-reference.py` and commit both.
+      - run: python3 scripts/sync-reference.py --check
+
+  workflow-lint:
+    name: actionlint + shellcheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: actionlint (reference workflows)
+        run: |
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7
+          ./actionlint -color reference/*/.github/workflows/*.yml
+      - name: shellcheck (reference scripts)
+        run: shellcheck -S warning reference/*/scripts/*.sh
+
   opa-test:
     name: opa test (Rego policies)
     runs-on: ubuntu-latest

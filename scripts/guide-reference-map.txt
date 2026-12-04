@@ -1,0 +1,74 @@
+# Which guide code block each reference file is generated from.
+#
+# Format: <guide> | <path in the learner's repo, as the block's header names it> | <reference file>
+#
+# The guide is the source of truth. scripts/sync-reference.py rebuilds each
+# reference file below from its guide, and CI fails if they differ. Edit the
+# guide, then run `python3 scripts/sync-reference.py` and commit both.
+#
+# A block's first line is a comment naming the file (`# policies/foo.rego`).
+# Blocks headed `# <path> (continued)` are appended to the block before them.
+# Reference files NOT listed here (tests, fixtures, tfvars examples, the Lab 4.4
+# workflow, which the guide shows as edits) are maintained by hand.
+
+guides/02_03_first_compliant_resource.md | terraform/primitives/compliant-s3/main.tf | reference/lab-2-3/main.tf
+guides/02_03_first_compliant_resource.md | terraform/primitives/compliant-s3/variables.tf | reference/lab-2-3/variables.tf
+guides/02_03_first_compliant_resource.md | terraform/primitives/compliant-s3/outputs.tf | reference/lab-2-3/outputs.tf
+
+guides/02_04_terraform_modules_for_compliance.md | terraform/modules/compliant-gcs-bucket/main.tf | reference/lab-2-4/modules/compliant-gcs-bucket/main.tf
+guides/02_04_terraform_modules_for_compliance.md | terraform/modules/compliant-gcs-bucket/variables.tf | reference/lab-2-4/modules/compliant-gcs-bucket/variables.tf
+guides/02_04_terraform_modules_for_compliance.md | terraform/modules/compliant-gcs-bucket/outputs.tf | reference/lab-2-4/modules/compliant-gcs-bucket/outputs.tf
+guides/02_04_terraform_modules_for_compliance.md | terraform/primitives/compliant-gcs/main.tf | reference/lab-2-4/consumers/dev/main.tf
+guides/02_04_terraform_modules_for_compliance.md | terraform/primitives/compliant-gcs-prod/main.tf | reference/lab-2-4/consumers/prod/main.tf
+guides/02_04_terraform_modules_for_compliance.md | terraform/primitives/compliant-gcs-negative/main.tf | reference/lab-2-4/consumers/negative-test/main.tf
+
+guides/02_05_iac_as_compliance_evidence.md | terraform/primitives/evidence-vault/main.tf | reference/lab-2-5/terraform/main.tf
+guides/02_05_iac_as_compliance_evidence.md | terraform/primitives/evidence-vault/variables.tf | reference/lab-2-5/terraform/variables.tf
+guides/02_05_iac_as_compliance_evidence.md | terraform/primitives/evidence-vault/outputs.tf | reference/lab-2-5/terraform/outputs.tf
+guides/02_05_iac_as_compliance_evidence.md | scripts/capture-evidence.sh | reference/lab-2-5/scripts/capture-evidence.sh
+
+guides/03_03_writing_compliance_policies_rego.md | terraform/primitives/policy-fixture/main.tf | reference/lab-3-3/terraform/main.tf
+guides/03_03_writing_compliance_policies_rego.md | policies/sc28_encryption.rego | reference/lab-3-3/policies/sc28_encryption.rego
+guides/03_03_writing_compliance_policies_rego.md | policies/ac3_no_public.rego | reference/lab-3-3/policies/ac3_no_public.rego
+guides/03_03_writing_compliance_policies_rego.md | policies/cm6_required_tags.rego | reference/lab-3-3/policies/cm6_required_tags.rego
+guides/03_03_writing_compliance_policies_rego.md | policies/tests/sc28_encryption_test.rego | reference/lab-3-3/policies/tests/sc28_encryption_test.rego
+guides/03_03_writing_compliance_policies_rego.md | policies/tests/ac3_no_public_test.rego | reference/lab-3-3/policies/tests/ac3_no_public_test.rego
+guides/03_03_writing_compliance_policies_rego.md | policies/tests/cm6_required_tags_test.rego | reference/lab-3-3/policies/tests/cm6_required_tags_test.rego
+# Lab 3.4 and 4.3 carry the Lab 3.3 policies forward.
+guides/03_03_writing_compliance_policies_rego.md | policies/sc28_encryption.rego | reference/lab-3-4/policies/sc28_encryption.rego
+guides/03_03_writing_compliance_policies_rego.md | policies/ac3_no_public.rego | reference/lab-3-4/policies/ac3_no_public.rego
+guides/03_03_writing_compliance_policies_rego.md | policies/cm6_required_tags.rego | reference/lab-3-4/policies/cm6_required_tags.rego
+guides/03_03_writing_compliance_policies_rego.md | policies/tests/sc28_encryption_test.rego | reference/lab-3-4/policies/tests/sc28_encryption_test.rego
+guides/03_03_writing_compliance_policies_rego.md | policies/tests/ac3_no_public_test.rego | reference/lab-3-4/policies/tests/ac3_no_public_test.rego
+guides/03_03_writing_compliance_policies_rego.md | policies/tests/cm6_required_tags_test.rego | reference/lab-3-4/policies/tests/cm6_required_tags_test.rego
+guides/03_03_writing_compliance_policies_rego.md | policies/sc28_encryption.rego | reference/lab-4-3/policies/sc28_encryption.rego
+guides/03_03_writing_compliance_policies_rego.md | policies/ac3_no_public.rego | reference/lab-4-3/policies/ac3_no_public.rego
+guides/03_03_writing_compliance_policies_rego.md | policies/cm6_required_tags.rego | reference/lab-4-3/policies/cm6_required_tags.rego
+
+guides/03_04_integrating_pac_with_terraform.md | policies/sc28_encryption_aws.rego | reference/lab-3-4/policies/sc28_encryption_aws.rego
+guides/03_04_integrating_pac_with_terraform.md | policies/ac3_no_public_aws.rego | reference/lab-3-4/policies/ac3_no_public_aws.rego
+guides/03_04_integrating_pac_with_terraform.md | policies/cm6_required_tags_aws.rego | reference/lab-3-4/policies/cm6_required_tags_aws.rego
+guides/03_04_integrating_pac_with_terraform.md | scripts/policy-gate.sh | reference/lab-3-4/scripts/policy-gate.sh
+guides/03_04_integrating_pac_with_terraform.md | policies/sc28_encryption_aws.rego | reference/lab-4-3/policies/sc28_encryption_aws.rego
+guides/03_04_integrating_pac_with_terraform.md | policies/ac3_no_public_aws.rego | reference/lab-4-3/policies/ac3_no_public_aws.rego
+guides/03_04_integrating_pac_with_terraform.md | policies/cm6_required_tags_aws.rego | reference/lab-4-3/policies/cm6_required_tags_aws.rego
+guides/03_04_integrating_pac_with_terraform.md | scripts/policy-gate.sh | reference/lab-4-3/scripts/policy-gate.sh
+
+guides/04_03_grc_evidence_pipeline.md | terraform/primitives/oidc-trust/main.tf | reference/lab-4-3/oidc/main.tf
+guides/04_03_grc_evidence_pipeline.md | .github/workflows/grc-gate.yml | reference/lab-4-3/.github/workflows/grc-gate.yml
+guides/04_03_grc_evidence_pipeline.md | terraform/primitives/compliant-s3/.tfsec/config.yml | reference/lab-4-3/compliant-s3/.tfsec/config.yml
+
+guides/04_04_evidence_chain_of_custody.md | scripts/verify-evidence.sh | reference/lab-4-4/scripts/verify-evidence.sh
+
+guides/05_02_aws_security_services.md | terraform/baselines/aws/main.tf | reference/lab-5-2/main.tf
+guides/05_02_aws_security_services.md | terraform/baselines/aws/variables.tf | reference/lab-5-2/variables.tf
+guides/05_02_aws_security_services.md | terraform/baselines/aws/cloudtrail.tf | reference/lab-5-2/cloudtrail.tf
+guides/05_02_aws_security_services.md | terraform/baselines/aws/security_hub.tf | reference/lab-5-2/security_hub.tf
+guides/05_02_aws_security_services.md | terraform/baselines/aws/outputs.tf | reference/lab-5-2/outputs.tf
+
+guides/05_04_gcp_security_services.md | terraform/baselines/gcp/main.tf | reference/lab-5-4/main.tf
+guides/05_04_gcp_security_services.md | terraform/baselines/gcp/variables.tf | reference/lab-5-4/variables.tf
+guides/05_04_gcp_security_services.md | terraform/baselines/gcp/org_policy.tf | reference/lab-5-4/org_policy.tf
+guides/05_04_gcp_security_services.md | terraform/baselines/gcp/wif.tf | reference/lab-5-4/wif.tf
+guides/05_04_gcp_security_services.md | terraform/baselines/gcp/audit_logs.tf | reference/lab-5-4/audit_logs.tf
+guides/05_04_gcp_security_services.md | .github/workflows/gcp-wif-demo.yml | reference/lab-5-4/.github/workflows/gcp-wif-demo.yml

@@ -1,3 +1,4 @@
+# policies/ac3_no_public_aws.rego
 # METADATA
 # title: AC-3 - Access Enforcement (AWS S3 public access block)
 # description: "Every aws_s3_bucket must have an aws_s3_bucket_public_access_block referencing it, with all four flags true."
@@ -5,7 +6,6 @@
 #   control_id: AC-3
 #   framework: nist-800-53
 #   severity: critical
-#   remediation: "Add aws_s3_bucket_public_access_block { bucket = aws_s3_bucket.<name>.id, block_public_acls = true, block_public_policy = true, ignore_public_acls = true, restrict_public_buckets = true }."
 package compliance.ac3_aws
 
 import rego.v1
@@ -25,8 +25,6 @@ bucket_addresses contains addr if {
 	addr := sprintf("aws_s3_bucket.%s", [r.name])
 }
 
-# A bucket has a complete PAB if a public-access-block resource references it
-# AND its planned values set all four flags to true.
 has_complete_pab(bucket_addr) if {
 	pab := pab_for(bucket_addr)
 	planned := pab_planned_values(pab.address)
