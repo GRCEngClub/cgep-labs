@@ -12,7 +12,7 @@ variable "location" {
 
 variable "kms_location" {
   type        = string
-  description = "KMS keyring location. Must be a single region (multi-regions are not supported for keyrings)."
+  description = "KMS key ring location. Must match the bucket location for CMEK: us-central1 for a us-central1 bucket, us for a US bucket."
   default     = "us-central1"
 }
 

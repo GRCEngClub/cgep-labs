@@ -164,7 +164,7 @@ jobs:
             - tfsec:    `${{ steps.tfsec.outcome }}`
             - Evidence: see workflow artifacts (`grc-evidence-${{ github.run_id }}`).
 
-            Lab 4.4 will sign this bundle with Cosign and upload it to the Object Lock vault.
+            - Sign + vault upload: `${{ steps.sign.outcome }}` (`s3://${{ vars.EVIDENCE_VAULT }}/runs/${{ github.run_id }}/`)
 
       - name: Enforce gate
         if: always()

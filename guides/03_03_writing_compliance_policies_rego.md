@@ -324,7 +324,7 @@ Two checks in one file: buckets that aren't locked down, and firewalls that open
 #   control_id: AC-3
 #   framework: nist-800-53
 #   severity: critical
-#   remediation: "Set uniform_bucket_level_access = true, public_access_prevention = enforced. For firewalls, narrow source_ranges or remove the rule."
+#   remediation: 'Set uniform_bucket_level_access = true, public_access_prevention = "enforced". For firewalls, narrow source_ranges or remove the rule.'
 package compliance.ac3
 
 import rego.v1

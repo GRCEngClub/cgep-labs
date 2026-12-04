@@ -217,7 +217,7 @@ variable "location" {
 
 variable "kms_location" {
   type        = string
-  description = "KMS keyring location. Must be a single region (multi-regions are not supported for keyrings)."
+  description = "KMS key ring location. Must match the bucket location for CMEK: us-central1 for a us-central1 bucket, us for a US bucket."
   default     = "us-central1"
 }
 
@@ -270,7 +270,7 @@ variable "labels" {
 }
 ```
 
-> **Why two location variables.** GCS buckets accept multi-region names like `US` and `EU`. KMS keyrings do not; they need a single region like `us-central1`. If you set both to `US`, KMS rejects it with `KMS_RESOURCE_NOT_FOUND_IN_LOCATION`. Splitting them into two variables, both defaulting to `us-central1`, keeps that honest.
+> **Why two location variables.** CMEK needs the key in the same location as the bucket, but the two services spell locations differently. A bucket takes `US` or `EU` for a multi-region; a KMS key ring takes lowercase `us` or `europe`. Passing the bucket's `US` straight to the key ring fails. Two variables, both defaulting to `us-central1`, keep the pairing explicit. If you move the bucket to `US`, set `kms_location = "us"`.
 
 ### Step 3: Fill in `outputs.tf` returning compliance evidence
 
@@ -525,7 +525,7 @@ Two things to know:
 ## Troubleshooting
 
 - **Terraform fails to authenticate to GCP.** You probably ran only `gcloud auth login`. Run `gcloud auth application-default login` too; that's the credential Terraform reads.
-- **`KMS_RESOURCE_NOT_FOUND_IN_LOCATION`.** You set `var.location` to a multi-region like `US` and it flowed into the keyring. Keyrings need a single region. The two-variable split in the module is the fix; leave `kms_location` at `us-central1`.
+- **`KMS_RESOURCE_NOT_FOUND_IN_LOCATION`.** The key ring's location doesn't match the bucket's, or a bucket-style name like `US` reached the key ring. Keep both at `us-central1`, or for a `US` bucket set `kms_location = "us"`.
 - **`Permission cloudkms.cryptoKeyEncrypterDecrypter denied` during bucket creation.** The GCS service account needs encrypt/decrypt rights on the key. The `google_kms_crypto_key_iam_member` resource grants it and the bucket's `depends_on` sequences it. Don't remove either.
 - **`Error 409: ... already exists` on the bucket.** Bucket names are globally unique. Change `bucket_name_suffix` to your personal suffix.
 - **`reauth related error (invalid_rapt)`.** Your ADC token expired. Run `gcloud auth application-default login` again; Terraform won't refresh it for you.
