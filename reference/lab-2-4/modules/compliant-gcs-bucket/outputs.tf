@@ -1,5 +1,4 @@
-# outputs.tf — evidence emission
-
+# terraform/modules/compliant-gcs-bucket/outputs.tf
 output "bucket_url" {
   value       = google_storage_bucket.bucket.url
   description = "gs:// URL of the compliant bucket."
@@ -15,8 +14,6 @@ output "kms_key_id" {
   description = "Resource ID of the CMEK protecting this bucket."
 }
 
-# Compliance attestation: machine-readable evidence the policy gate
-# (Lab 3.x) and OSCAL component (Lab 6.1) will consume directly.
 output "compliance_attestation" {
   description = "Computed attestation of the controls this module enforces."
   value = {

@@ -90,6 +90,14 @@ PRs welcome for:
 - Bugs in reference workspaces.
 - Clarity edits to lab guides.
 
+**Fixing code? Edit the guide, not `reference/`.** Most reference files are generated from the guides' code blocks (the list is in [`scripts/guide-reference-map.txt`](scripts/guide-reference-map.txt)). After editing a guide, run:
+
+```bash
+python3 scripts/sync-reference.py
+```
+
+and commit the guide and the regenerated reference files together. CI fails if they drift apart, so the policy tests and `terraform validate` always run against the code learners actually paste. A block's first line names its file (`# policies/foo.rego`); a block headed `# <file> (continued)` appends to the one before it.
+
 Out of scope: scope expansion, alternate framework framings beyond NIST 800-53 / HIPAA / SOC 2 / CMMC L2.
 
 ## License

@@ -1,6 +1,4 @@
-# OIDC trust + IAM role for GitHub Actions -> AWS.
-# Used by the cgep-app-starter pipeline-demo workflow.
-
+# terraform/primitives/oidc-trust/main.tf
 terraform {
   required_version = ">= 1.6"
   required_providers {
@@ -8,26 +6,17 @@ terraform {
   }
 }
 
-provider "aws" {
-  region = "us-east-1"
-}
+provider "aws" { region = "us-east-1" }
 
-variable "github_org" {
-  type = string
-}
+variable "github_org" { type = string }
+variable "github_repo" { type = string }
 
-variable "github_repo" {
-  type = string
-}
-
-# GitHub OIDC provider in this account (one per account).
 resource "aws_iam_openid_connect_provider" "github" {
   url             = "https://token.actions.githubusercontent.com"
   client_id_list  = ["sts.amazonaws.com"]
   thumbprint_list = ["6938fd4d98bab03faadb97b34396831e3780aea1"]
 }
 
-# Read-only role the workflow assumes for terraform plan.
 resource "aws_iam_role" "grc_gate" {
   name = "cgep-grc-gate"
 
@@ -38,9 +27,7 @@ resource "aws_iam_role" "grc_gate" {
       Principal = { Federated = aws_iam_openid_connect_provider.github.arn }
       Action    = "sts:AssumeRoleWithWebIdentity"
       Condition = {
-        StringEquals = {
-          "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-        }
+        StringEquals = { "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com" }
         StringLike = {
           "token.actions.githubusercontent.com:sub" = [
             "repo:${var.github_org}/${var.github_repo}:*",     # repos created before Jul 15 2026

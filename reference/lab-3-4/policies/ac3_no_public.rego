@@ -1,3 +1,4 @@
+# policies/ac3_no_public.rego
 # METADATA
 # title: AC-3 - Access Enforcement (no public GCS or open firewall)
 # description: "GCS buckets must enforce uniform_bucket_level_access AND public_access_prevention=enforced. Firewall rules must not allow 0.0.0.0/0 on management ports (22, 3389)."
@@ -5,12 +6,12 @@
 #   control_id: AC-3
 #   framework: nist-800-53
 #   severity: critical
-#   remediation: "Set uniform_bucket_level_access = true, public_access_prevention = \"enforced\". For firewalls, narrow source_ranges or remove the rule."
+#   remediation: "Set uniform_bucket_level_access = true, public_access_prevention = enforced. For firewalls, narrow source_ranges or remove the rule."
 package compliance.ac3
 
 import rego.v1
 
-# --- GCS buckets ----------------------------------------------------
+# --- Buckets --------------------------------------------------------
 
 deny contains msg if {
 	resource := bucket_resource[_]
@@ -37,7 +38,7 @@ bucket_locked_down(r) if {
 	r.values.public_access_prevention == "enforced"
 }
 
-# --- Firewall rules -------------------------------------------------
+# --- Firewalls ------------------------------------------------------
 
 mgmt_port(p) if p == "22"
 mgmt_port(p) if p == "3389"

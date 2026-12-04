@@ -160,7 +160,7 @@ resource "google_kms_crypto_key" "key" {
   rotation_period = "7776000s"
 
   lifecycle {
-    prevent_destroy = false  # set true in production
+    prevent_destroy = false # set true in production
   }
 }
 
@@ -301,10 +301,10 @@ output "compliance_attestation" {
     public_access_prevention = google_storage_bucket.bucket.public_access_prevention
     uniform_access_enforced  = google_storage_bucket.bucket.uniform_bucket_level_access
     retention_period_days    = var.retention_days
-    required_labels_present  = alltrue([
+    required_labels_present = alltrue([
       for k in keys(local.required_labels) : contains(keys(google_storage_bucket.bucket.labels), k)
     ])
-    kms_rotation_period      = google_kms_crypto_key.key.rotation_period
+    kms_rotation_period = google_kms_crypto_key.key.rotation_period
   }
 }
 ```
@@ -340,8 +340,8 @@ module "data_bucket" {
 }
 
 output "attestation" { value = module.data_bucket.compliance_attestation }
-output "bucket_url"  { value = module.data_bucket.bucket_url }
-output "kms_key_id"  { value = module.data_bucket.kms_key_id }
+output "bucket_url" { value = module.data_bucket.bucket_url }
+output "kms_key_id" { value = module.data_bucket.kms_key_id }
 ```
 
 The `source = "../../modules/compliant-gcs-bucket"` is a relative path: from `terraform/primitives/compliant-gcs/`, climb up to `primitives`, up to `terraform`, then into `modules`. Six lines of business config, and the module supplies twenty-plus controls behind them.
@@ -363,7 +363,7 @@ module "data_bucket" {
   project_label      = "cgep-lab"
   environment        = "prod"
   retention_days     = 365
-  bucket_name_suffix = "prod-data-001"   # use your personal suffix, e.g. prod-data-<your-initials>
+  bucket_name_suffix = "prod-data-001" # use your personal suffix, e.g. prod-data-<your-initials>
 }
 ```
 
@@ -410,7 +410,7 @@ module "data_bucket" {
   gcp_project        = "your-gcp-project"
   project_label      = "cgep-lab"
   environment        = "prod"
-  retention_days     = 30   # FAILS: prod requires >= 365
+  retention_days     = 30 # FAILS: prod requires >= 365
   bucket_name_suffix = "should-never-exist"
 }
 ```

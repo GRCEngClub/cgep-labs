@@ -1,0 +1,26 @@
+# .github/workflows/gcp-wif-demo.yml
+name: gcp-wif-demo
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # required to mint the OIDC token
+  contents: read
+
+jobs:
+  wif-demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v2
+        with:
+          # terraform output -raw workload_identity_provider
+          workload_identity_provider: projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/github-actions/providers/github
+          # terraform output -raw wif_service_account_email
+          service_account: cgep-grc-gate-sa@your-gcp-project.iam.gserviceaccount.com
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - run: gcloud storage ls

@@ -152,7 +152,7 @@ Then, after the `Copy plan into evidence` step, add the bundle/sign/upload step:
       "vault":"${VAULT}",
       "bundle_key":"${KEY_PREFIX}/${BUNDLE}",
       "version_id":"${VERSION_ID}",
-      "sha256":"$(cat ${BUNDLE}.sha256)",
+      "sha256":"$(cat "${BUNDLE}.sha256")",
       "commit":"${SHA}"
     }
     EOF

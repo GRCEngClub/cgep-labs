@@ -95,7 +95,7 @@ terraform {
 
 provider "aws" { region = "us-east-1" }
 
-variable "github_org"  { type = string }
+variable "github_org" { type = string }
 variable "github_repo" { type = string }
 
 resource "aws_iam_openid_connect_provider" "github" {
@@ -115,7 +115,7 @@ resource "aws_iam_role" "grc_gate" {
       Action    = "sts:AssumeRoleWithWebIdentity"
       Condition = {
         StringEquals = { "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com" }
-        StringLike   = {
+        StringLike = {
           "token.actions.githubusercontent.com:sub" = [
             "repo:${var.github_org}/${var.github_repo}:*",     # repos created before Jul 15 2026
             "repo:${var.github_org}@*/${var.github_repo}@*:*", # repos created after: GitHub adds owner + repo IDs
@@ -278,7 +278,8 @@ jobs:
           retention-days: 90
 
       - name: Comment on PR
-        if: github.event_name == 'pull_request'
+        # always(): comment on red runs too, which are the ones reviewers need to see.
+        if: always() && github.event_name == 'pull_request'
         uses: peter-evans/create-or-update-comment@v4
         with:
           issue-number: ${{ github.event.pull_request.number }}

@@ -1,15 +1,7 @@
 #!/usr/bin/env bash
 # scripts/policy-gate.sh
-#
-# Run the Conftest policy gate against a Terraform plan. Used locally and by
-# the GitHub Actions workflow in Lab 4.3.
-#
-# Usage:
-#   policy-gate.sh --workspace <terraform-workspace> [--policy <policies-dir>]
-#
-# Exits 0 on pass, 1 on any policy failure. Always writes machine-readable
-# output to evidence/lab-3-4/conftest-results.json.
-
+# Usage: policy-gate.sh --workspace <path> [--policy <dir>]
+# Requires a saved tfplan inside the workspace (from terraform plan -out=tfplan).
 set -euo pipefail
 
 POLICY_DIR="policies"
@@ -25,43 +17,33 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ -z "$WORKSPACE" ]] && { echo "Usage: $0 --workspace <path>" >&2; exit 2; }
-
 mkdir -p "$EVIDENCE_DIR"
 
-# Generate plan.json from a saved tfplan if present, otherwise from a fresh plan.
-if [[ -f "$WORKSPACE/tfplan" ]]; then
-  ( cd "$WORKSPACE" && terraform show -json tfplan > "$WORKSPACE/plan.json" )
-else
-  echo "No tfplan found in $WORKSPACE. Run terraform plan -out=tfplan first." >&2
-  exit 2
-fi
+# Write plan.json next to tfplan. Use -chdir so a relative WORKSPACE path
+# doesn't get doubled after a cd (a common bash footgun).
+terraform -chdir="$WORKSPACE" show -json tfplan > "$WORKSPACE/plan.json"
 
-# Run all four namespaces. Capture JSON output even on failure.
 EXIT=0
 {
   echo "["
   FIRST=1
-  for ns in compliance.sc28_aws compliance.ac3_aws compliance.cm6_aws compliance.cm6 ; do
+  # AWS namespaces only. Including a GCP namespace here would "pass" with zero
+  # coverage on an AWS plan — the exact empty-pass lesson from Step 3.
+  for ns in compliance.sc28_aws compliance.ac3_aws compliance.cm6_aws ; do
     [[ $FIRST -eq 1 ]] && FIRST=0 || printf ","
-    OUT=$(conftest test --policy "$POLICY_DIR" --namespace "$ns" --output=json "$WORKSPACE/plan.json" || true)
-    # Track failure if any namespace reports failures.
-    if echo "$OUT" | grep -q '"failures"'; then
-      if echo "$OUT" | python3 -c 'import sys,json; d=json.load(sys.stdin); sys.exit(0 if all(len(r.get("failures") or [])==0 for r in d) else 1)'; then
-        :
-      else
-        EXIT=1
-      fi
-    fi
-    echo "$OUT"
+    # Capture JSON even when conftest exits non-zero; use that exit code for the gate.
+    set +e
+    OUT=$(conftest test --policy "$POLICY_DIR" --namespace "$ns" --output=json "$WORKSPACE/plan.json")
+    STATUS=$?
+    set -e
+    [[ $STATUS -eq 0 ]] || EXIT=1
+    printf '%s' "$OUT"
   done
+  echo
   echo "]"
 } > "$EVIDENCE_DIR/conftest-results.json"
 
-if [[ $EXIT -eq 0 ]]; then
-  echo "policy-gate: PASS"
-else
-  echo "policy-gate: FAIL"
-  echo "See $EVIDENCE_DIR/conftest-results.json for details."
+if [[ $EXIT -eq 0 ]]; then echo "policy-gate: PASS"
+else echo "policy-gate: FAIL"; echo "See $EVIDENCE_DIR/conftest-results.json"
 fi
-
 exit $EXIT
