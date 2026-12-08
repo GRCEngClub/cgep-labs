@@ -18,7 +18,7 @@ This lab is self-contained: it deploys its own baseline and doesn't depend on an
 
 - **CloudTrail:** management events are free, and this lab doesn't enable the paid data events.
 - **Security Hub:** roughly $0.001 per security check per month. The NIST 800-53 standard is about 300 checks, so a quiet single-account lab is under $1/month, but a month of leaving it on with multiple standards is more like $5 to $8.
-- **AWS Config:** about $2/month per recorder plus a tiny per-evaluation charge. This lab treats Config as optional, partly for cost and partly because org accounts often block it (more below).
+- **AWS Config:** Charges are based on configuration items recorded and rule evaluations. AWS Config recording is required for Security Hub controls that depend on resource configuration data. You can omit Config for a limited lab deployment, but this reduces control evaluation coverage.
 
 If you destroy within an hour of applying, expect under $1 total. The single highest-impact thing you can do to stop ongoing cost is to unsubscribe the Security Hub standards, since Hub itself is free and the standards' checks are what bill. Budget 60 to 90 minutes, most of it waiting for findings to populate.
 
@@ -28,7 +28,7 @@ If you destroy within an hour of applying, expect under $1 total. The single hig
    CloudTrail (multi-region, mgmt events)  ─▶  S3 bucket (logs)
         AU-2 / AU-12 / AU-10 (log-file validation)
 
-   AWS Config recorder ─▶ S3 bucket          (optional; an org SCP may block it)
+   AWS Config recorder ─▶ S3 bucket          (required for Config-dependent controls)
         CM-2 / CM-6 / CM-8
 
    Security Hub (NIST 800-53 + FSBP)  ◀─ findings from Config, GuardDuty, native checks
@@ -257,16 +257,72 @@ terraform import aws_securityhub_standards_subscription.fsbp \
 
 Then run `terraform plan`. If it still wants to replace `aws_securityhub_account.this`, stop: don't apply a replacement on a shared or org-managed account. Ask whoever owns it.
 
-### Step 3: AWS Config (optional, often blocked)
+### Step 3: AWS Config (required for Config-dependent controls)
 
-Config is the third service, but in org-managed accounts it's frequently centralized and blocked for member accounts by a service control policy that denies `config:*`. If you try to deploy a Config recorder and see:
+Security Hub CSPM relies on AWS Config resource recording to evaluate many of its security controls. Without appropriate recording, findings may be incomplete or inaccurate.
+
+AWS recommends enabling resource recording before enabling Security Hub standards. If both Security Hub and Security Hub CSPM are enabled, AWS automatically manages a service-linked configuration recorder, and manual setup is not required.
+
+#### Check for existing AWS Config recording
+
+Before creating anything, check whether a customer-managed configuration recorder already exists:
+
+```bash
+aws configservice describe-configuration-recorders \
+  --region us-east-1 \
+  --profile default
+
+aws configservice describe-configuration-recorder-status \
+  --region us-east-1 \
+  --profile default
+```
+
+If an existing recorder is running and covers the required resource types, reuse it. Do not replace or delete an existing recorder managed by your organization.
+
+#### Enable AWS Config using the console
+
+If manual configuration is required and no customer-managed recorder exists:
+
+1. Open the [AWS Config console](https://console.aws.amazon.com/config/home).
+2. Select the same Region used by Security Hub (`us-east-1` for this lab).
+3. Choose **Get started** and select the manual setup option.
+4. Configure recording for all supported resource types, including IAM global resources if they are not already recorded in another Region.
+5. Select continuous recording.
+6. Use the AWS Config service-linked role (`AWSServiceRoleForConfig`).
+7. Create a dedicated S3 bucket for configuration history and snapshots. Record its name for cleanup.
+8. Skip adding standalone AWS Config rules. Security Hub creates the rules it needs.
+9. Review the configuration and confirm the setup.
+
+#### Verify that recording is active
+
+```bash
+aws configservice describe-configuration-recorder-status \
+  --region us-east-1 \
+  --profile default \
+  --query 'ConfigurationRecordersStatus[].{Name:name,Recording:recording,Status:lastStatus}' \
+  --output json
+```
+
+Confirm that `Recording` is `true` before proceeding. A configured recorder is not necessarily an active recorder.
+
+#### Organization-managed accounts
+
+If you encounter an error such as:
 
 ```
 AccessDeniedException: ... not authorized to perform: config:PutConfigurationRecorder
 ... with an explicit deny in a service control policy
 ```
 
-then Config is managed elsewhere in your org, and you should leave it out of this lab. Here's the elegant part: when Config is missing, Security Hub raises a CRITICAL finding titled "AWS Config should be enabled and use the service-linked role for resource recording." That finding *is* evidence. Your account is reporting on its own gap, in machine-readable form, without you writing a word. For a GRC engineer, a system that documents its own deficiencies is exactly the goal.
+your organization restricts this operation. This does not necessarily mean AWS Config is already enabled or centrally managed.
+
+Do not attempt to bypass the restriction. Confirm the recording configuration with your administrator or proceed with a limited lab deployment.
+
+> **Note:** Without adequate resource recording, Security Hub may generate a CRITICAL finding for `Config.1` and WARNING findings for affected controls. These findings are evidence of a monitoring coverage gap, not evidence that the underlying resources are compliant.
+
+AWS Config resources created through the console are outside Terraform state and must be cleaned up separately after the lab.
+
+Reference: [Enabling and configuring AWS Config for Security Hub CSPM](https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-setup-prereqs.html).
 
 ### Step 4: Add outputs, then apply and wait
 
@@ -317,7 +373,7 @@ aws securityhub get-findings --region us-east-1 --profile default --max-results 
   --output json
 ```
 
-A freshly-deployed account typically shows somewhere between 1 and 50 findings within the first hour, mostly account-level controls like CloudTrail configuration, the root account, and the password policy. One of the first you'll likely see is the "AWS Config should be enabled" finding from Step 3.
+A freshly-deployed account typically shows somewhere between 1 and 50 findings within the first hour, mostly account-level controls like CloudTrail configuration, the root account, and the password policy. If AWS Config is not enabled or is inadequately configured, you may see the `Config.1` finding described in Step 3.
 
 ### Step 6: Capture findings as evidence
 
@@ -364,19 +420,106 @@ terraform destroy -auto-approve
 
 The CloudTrail bucket holds the trail's own log objects; `force_destroy = true` lets Terraform empty and delete it. The standards subscriptions take about 15 seconds each to detach. If you only want to stop the cost without tearing everything down, unsubscribing the Security Hub standards is the high-impact move.
 
+### Clean up manually configured AWS Config
+
+If you enabled AWS Config manually in Step 3, `terraform destroy` will not remove its resources because they are not managed by Terraform.
+
+> **Warning:** Only remove AWS Config resources created specifically for this lab. Do not stop or delete pre-existing or organization-managed recorders, delivery channels, or shared S3 buckets.
+
+First, identify the configuration recorder, delivery channel, and associated S3 bucket:
+
+```bash
+aws configservice describe-configuration-recorders \
+  --region us-east-1 \
+  --profile default
+
+aws configservice describe-delivery-channels \
+  --region us-east-1 \
+  --profile default
+```
+
+The following commands assume the recorder and delivery channel are both named `default`. Substitute the actual names returned above if they differ.
+
+Stop the configuration recorder:
+
+```bash
+aws configservice stop-configuration-recorder \
+  --configuration-recorder-name default \
+  --region us-east-1 \
+  --profile default
+```
+
+Delete the delivery channel:
+
+```bash
+aws configservice delete-delivery-channel \
+  --delivery-channel-name default \
+  --region us-east-1 \
+  --profile default
+```
+
+Delete the configuration recorder:
+
+```bash
+aws configservice delete-configuration-recorder \
+  --configuration-recorder-name default \
+  --region us-east-1 \
+  --profile default
+```
+
+Open the Amazon S3 console and locate the dedicated AWS Config bucket created in Step 3.
+
+1. Preserve any evidence you need before deleting objects.
+2. Select the AWS Config bucket and choose **Empty**.
+3. Confirm that all objects were successfully deleted.
+4. Return to the bucket list, select the same bucket, and choose **Delete**.
+5. Confirm the deletion.
+
+Do not delete your evidence vault or any bucket belonging to another lab.
+
+#### Verify cleanup
+
+```bash
+aws configservice describe-configuration-recorders \
+  --region us-east-1 \
+  --profile default
+
+aws configservice describe-delivery-channels \
+  --region us-east-1 \
+  --profile default
+
+aws s3 ls --profile default
+```
+
+For an account with no pre-existing customer-managed AWS Config resources in this Region, the first two commands should return:
+
+```json
+{
+    "ConfigurationRecorders": []
+}
+```
+
+```json
+{
+    "DeliveryChannels": []
+}
+```
+
+The S3 bucket created for AWS Config should no longer appear in the bucket list.
+
 ## Portfolio submission checklist
 
-- [ ] `terraform/baselines/aws/` committed with `cloudtrail.tf`, `security_hub.tf`, `main.tf`, `variables.tf`, `outputs.tf`, `README.md` (and `config.tf` if your account allowed it).
-- [ ] The README maps services to controls: AU-2/AU-12/AU-10 (CloudTrail), RA-5/SI-4 (Security Hub), CM-2/CM-6/CM-8 (Config).
+- [ ] `terraform/baselines/aws/` committed with `cloudtrail.tf`, `security_hub.tf`, `main.tf`, `variables.tf`, `outputs.tf`, `README.md`
+- [ ] - [ ] The README maps services to controls: AU-2/AU-12/AU-10 (CloudTrail), RA-5/SI-4 (Security Hub), and CM-2/CM-6/CM-8 (Config, if enabled). Document any monitoring coverage gaps if Config was omitted.
 - [ ] `evidence/lab-5-2/security-hub-findings.json` captured. If you signed it via the Lab 2.5 capture script, note the vault VersionId in the README.
 
 ## Troubleshooting
 
 - **`InsufficientS3BucketPolicyException` on CloudTrail.** The bucket policy is missing the `aws:SourceArn` condition. Both statements above include it; keep them if you adapt the policy.
 - **`ResourceConflictException: Account is already subscribed to Security Hub`.** Something enabled it first. Import the hub with your account ID, and import any standards that are already subscribed using their subscription ARNs (Step 2), then re-apply.
-- **`explicit deny in a service control policy` for Config.** Your account is org-managed and Config is centralized. Leave Config out; the Security Hub "Config should be enabled" finding is your evidence of the gap.
+- **`explicit deny in a service control policy` for Config.** Your organization restricts the requested operation. Confirm the existing recording configuration with your administrator or proceed with a limited lab deployment as described in Step 3.
 - **No findings after 30 minutes.** The first wave is batched. Confirm the subscriptions applied with `aws securityhub get-enabled-standards`.
-- **Config recorder name conflict.** Only one recorder per region. Delete the existing one before re-applying.
+- **Config recorder name conflict.** A customer-managed configuration recorder may already exist in the Region. Inspect the existing recorder and its recording status before proceeding. Do not delete a pre-existing or organization-managed recorder to resolve the conflict.
 
 ## How this feeds the capstone
 
