@@ -312,10 +312,14 @@ aws cloudtrail get-trail-status --name "$TRAIL" --region us-east-1 \
 aws securityhub describe-hub --region us-east-1 --profile default --query HubArn
 # Expect arn:aws:securityhub:us-east-1:ACCOUNT:hub/default
 
-aws securityhub get-findings --region us-east-1 --profile default --max-results 5 \
-  --query 'Findings[?Severity.Label==`CRITICAL`].{Title:Title,GeneratorId:GeneratorId}' \
+aws securityhub get-findings --region us-east-1 --profile default \
+  --filters '{"SeverityLabel":[{"Value":"CRITICAL","Comparison":"EQUALS"}]}' \
+  --max-items 5 \
+  --query 'Findings[].{Title:Title,GeneratorId:GeneratorId}' \
   --output json
 ```
+
+> **Note:** Use `--filters` to filter findings by severity before limiting the results with `--max-items`. Filtering by severity using `--query` after limiting the results can return an empty array even when critical findings exist.
 
 A freshly-deployed account typically shows somewhere between 1 and 50 findings within the first hour, mostly account-level controls like CloudTrail configuration, the root account, and the password policy. One of the first you'll likely see is the "AWS Config should be enabled" finding from Step 3.
 
