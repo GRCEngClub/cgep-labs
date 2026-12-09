@@ -266,8 +266,10 @@ jobs:
 
       - uses: google-github-actions/setup-gcloud@v2
 
-      - run: gcloud storage ls
+      - run: gcloud storage buckets list
 ```
+
+> `gcloud storage buckets list` succeeds even when the project contains no Cloud Storage buckets, returning `Listed 0 items.` The `gcloud storage ls` command can return exit code 1 in an empty project, causing the workflow to fail despite successful WIF authentication.
 
 Push the file, then run it from the **Actions** tab: open **gcp-wif-demo**, then **Run workflow**.
 
