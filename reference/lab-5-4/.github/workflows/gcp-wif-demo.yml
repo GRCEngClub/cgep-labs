@@ -23,4 +23,4 @@ jobs:
 
       - uses: google-github-actions/setup-gcloud@v2
 
-      - run: gcloud storage ls
+      - run: gcloud storage buckets list
