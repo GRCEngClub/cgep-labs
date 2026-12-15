@@ -119,6 +119,8 @@ git push -u origin main
 
 From now on, finishing a lab means committing your new files and running `git push`. That published copy is what gets reviewed.
 
+**Keep `main` complete.** Later labs use files from earlier ones, so every finished lab belongs on `main`. If you prefer a branch per lab, merge it into `main` before you start the next lab. The one exception is the deliberately broken change in Lab 4.3: leave the failed run in your PR history, and merge only after you've fixed it.
+
 ---
 
 
