@@ -386,11 +386,16 @@ That rejection is the proof. The lesson isn't that S3 has a feature called Objec
 
 If you installed Cosign, you can add a cryptographic signature. Keyless signing uses Sigstore's public infrastructure; from a laptop you authenticate through your browser, and in CI (Lab 4.4) a GitHub token does it automatically.
 
+The capture script deletes its local copy of the bundle when it exits, so download the bundle from the vault first, then sign that copy:
+
 ```bash
+# from the repo root
+aws s3 cp "s3://$VAULT/runs/test-001/bundle.tar.gz" /tmp/bundle-test-001.tar.gz --profile default
+
 COSIGN_EXPERIMENTAL=1 cosign sign-blob \
-  --yes --bundle bundle.sig.bundle \
+  --yes --bundle evidence/lab-2-5/bundle.sig.bundle \
   /tmp/bundle-test-001.tar.gz
-aws s3 cp bundle.sig.bundle "s3://$VAULT/runs/test-001/bundle.sig.bundle" --profile default
+aws s3 cp evidence/lab-2-5/bundle.sig.bundle "s3://$VAULT/runs/test-001/bundle.sig.bundle" --profile default
 ```
 
 Lab 4.4 covers verification end to end. For now, signing it is enough to see the shape.
