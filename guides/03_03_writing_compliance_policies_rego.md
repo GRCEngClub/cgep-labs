@@ -305,8 +305,11 @@ test_noncompliant_fails if {
 }
 ```
 
+Run just these two files. The AC-3 and CM-6 files from the scaffold are still empty, and `opa test -v policies/` would stop on a `rego_parse_error: empty module` for each of them. You run the whole folder in Step 7, once every file is filled in.
+
 ```bash
-opa test -v policies/
+opa test -v policies/sc28_encryption.rego policies/tests/sc28_encryption_test.rego
+# PASS: 2/2
 ```
 
 The `with input as ...` swaps in your fake plan so the rule runs against it. One test proves compliant infra stays quiet; the other proves bad infra gets flagged with the right control. A policy without both halves is a policy you can't trust.
